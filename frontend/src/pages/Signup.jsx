@@ -1,3 +1,42 @@
+/**
+ * ============================================
+ * SIGNUP PAGE - User Registration
+ * ============================================
+ * 
+ * WHAT THIS COMPONENT DOES:
+ * This page allows new users to create an account.
+ * It collects user information based on their role (patient/doctor/lab/pharmacy),
+ * uploads profile photo to Cloudinary, and sends data to backend.
+ * 
+ * BACKEND CONNECTION POINT:
+ * ⚡ MAIN BACKEND CONNECTION: POST request to ${BASE_URL}/auth/register
+ * - Endpoint: http://localhost:8082/auth/register
+ * - Method: POST
+ * - Sends: User registration data (varies by role)
+ * - Receives: Success message or error
+ * 
+ * EXTERNAL SERVICE CONNECTION:
+ * ⚡ CLOUDINARY CONNECTION: Image upload service
+ * - Used for: Uploading user profile photos
+ * - See: utils/uploadCloudinary.js
+ * 
+ * REGISTRATION FLOW:
+ * 1. User selects role (patient/doctor/lab/pharmacy)
+ * 2. User fills in role-specific fields
+ * 3. User uploads profile photo (optional)
+ * 4. Form submits → submitHandler() runs
+ * 5. Photo uploaded to Cloudinary (if provided)
+ * 6. POST request sent to backend with all user data
+ * 7. Backend creates account and returns success message
+ * 8. User redirected to login page
+ * 
+ * ROLE-SPECIFIC FIELDS:
+ * - Patient: name, email, password, gender, bloodGroup, phoneNumber
+ * - Doctor: name, email, password, gender, specialization, licenseNumber
+ * - Lab Assistant: name, email, password, gender, labName, labRegNumber
+ * - Pharmacy: name, email, password, gender, pharmacyName, pharmacyRegNo
+ */
+
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import signupImg from "../assets/images/signup.gif";
@@ -33,12 +72,19 @@ const Signup = () => {
   const handleInputChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
+  /**
+   * Handle profile photo upload
+   * ⚡ EXTERNAL SERVICE: Uploads image to Cloudinary (image hosting service)
+   * This happens BEFORE form submission
+   */
   const handleFileInputChange = async (event) => {
     const file = event.target.files[0];
     
     if (!file) return;
 
     try {
+      // Upload image to Cloudinary and get URL
+      // See utils/uploadCloudinary.js for implementation
       const data = await uploadImageToCloudinary(file);
       setPreviewUrl(data.url);
       setSelectedFile(data.url);
@@ -88,11 +134,17 @@ const Signup = () => {
     }
   };
 
+  /**
+   * ============================================
+   * BACKEND CONNECTION: Registration API Call
+   * ============================================
+   * This function connects to the backend to create a new user account
+   */
   const submitHandler = async (event) => {
-    event.preventDefault();
-    setLoading(true);
+    event.preventDefault(); // Prevent page refresh
+    setLoading(true); // Show loading spinner
 
-    // Validate required fields
+    // Validate required fields before sending to backend
     if (!formData.name || !formData.email || !formData.password || !formData.gender) {
       toast.error('Please fill in all required fields');
       setLoading(false);
@@ -100,17 +152,22 @@ const Signup = () => {
     }
 
     try {
+      // Prepare data based on user role (patient/doctor/lab/pharmacy)
       const requestData = prepareFormData();
       console.log('Sending registration data:', requestData);
       
+      // ⚡ BACKEND CONNECTION: POST request to registration endpoint
+      // URL: http://localhost:8082/auth/register
+      // This sends user registration data to the backend server
       const res = await fetch(`${BASE_URL}/auth/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(requestData),
+        body: JSON.stringify(requestData), // Send all user data
       });
 
+      // Parse response from backend
       let responseData;
       const contentType = res.headers.get('content-type');
       if (contentType && contentType.includes('application/json')) {
@@ -121,15 +178,20 @@ const Signup = () => {
       
       console.log('Server response:', responseData);
       
+      // Check if registration was successful
       if (!res.ok) {
         const errorMsg = responseData.message || responseData.error || JSON.stringify(responseData) || 'Registration failed';
         throw new Error(errorMsg);
       }
 
+      // ✅ REGISTRATION SUCCESS
       setLoading(false);
       toast.success(responseData.message || 'Registration successful! Please login.');
+      
+      // Redirect to login page so user can sign in
       navigate('/login');
     } catch (err) {
+      // Handle errors (email already exists, network error, etc.)
       console.error('Registration error:', err);
       toast.error(err.message || 'Failed to register. Please try again.');
       setLoading(false);

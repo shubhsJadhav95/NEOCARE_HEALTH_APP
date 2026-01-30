@@ -1,3 +1,37 @@
+/**
+ * ============================================
+ * DR.NEO CHATBOT - AI Healthcare Assistant
+ * ============================================
+ * 
+ * WHAT THIS COMPONENT DOES:
+ * This is an AI-powered chatbot that provides healthcare assistance.
+ * Users can ask health-related questions and get AI-generated responses.
+ * 
+ * BACKEND CONNECTION POINTS:
+ * ⚡ AI SERVICE BACKEND: ${AI_BASE_URL}/chat/*
+ * - GET  ${AI_BASE_URL}/chat/get-conversation/:email  → Load saved conversations
+ * - POST ${AI_BASE_URL}/chat/save-conversation       → Save conversation history
+ * - POST ${AI_BASE_URL}/chat/message                 → Send message to AI and get response
+ * 
+ * AUTHENTICATION:
+ * - If user is logged in: Conversations saved to backend database
+ * - If user is not logged in: Conversations saved to localStorage only
+ * 
+ * HOW IT WORKS:
+ * 1. User types a message and sends it
+ * 2. Message sent to AI backend via POST /chat/message
+ * 3. Backend processes message using AI/ML models
+ * 4. AI response returned and displayed to user
+ * 5. Conversation saved to backend (if logged in) or localStorage (if guest)
+ * 
+ * FEATURES:
+ * - Real-time AI chat responses
+ * - Conversation history persistence
+ * - Typing indicators
+ * - Error handling
+ * - Guest mode (localStorage) and authenticated mode (backend)
+ */
+
 import React, { useState, useRef, useEffect, useContext } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -16,9 +50,15 @@ const DrNeoChatbot = () => {
   // Storage key for conversations
   const CHAT_STORAGE_KEY = 'drneo_chat_conversation';
 
-  // Load initial messages from backend for logged-in users or localStorage for guests
+  /**
+   * ============================================
+   * BACKEND CONNECTION: Load Conversation History
+   * ============================================
+   * Loads saved conversation from backend (if logged in) or localStorage (if guest)
+   */
   const loadInitialMessages = async () => {
     if (token && user) {
+      // ⚡ BACKEND API CALL: GET request to load conversation from database
       // User is logged in - load from backend
       try {
         const response = await axios.get(`${AI_BASE_URL}/chat/get-conversation/${user.email}`, {
@@ -72,10 +112,16 @@ const DrNeoChatbot = () => {
     }
   };
 
-  // Save conversation to backend for logged-in users
+  /**
+   * ============================================
+   * BACKEND CONNECTION: Save Conversation
+   * ============================================
+   * Saves conversation history to backend database (only for logged-in users)
+   */
   const saveConversationToBackend = async (messagesToSave) => {
     if (token && user) {
       try {
+        // ⚡ BACKEND API CALL: POST request to save conversation
         await axios.post(`${AI_BASE_URL}/chat/save-conversation`, {
           userEmail: user.email,
           messages: messagesToSave
@@ -134,10 +180,20 @@ const DrNeoChatbot = () => {
     }
   }, [token, user]);
 
+  /**
+   * ============================================
+   * BACKEND CONNECTION: Send Message to AI
+   * ============================================
+   * Sends user message to AI backend and receives AI response
+   * This is the MAIN backend connection for chat functionality
+   */
   const generateBotResponse = async (userMessage) => {
     setIsThinking(true);
 
     try {
+      // ⚡ BACKEND API CALL: POST request to AI service
+      // This sends the user's message to the AI backend
+      // Backend processes it using AI/ML models and returns a response
       const response = await axios.post(`${AI_BASE_URL}/chat/message`, {
         message: userMessage
       }, {
