@@ -1,11 +1,9 @@
 package com.shubhsJadhav95.auth_service.controller;
-
-
-import com.shubhsJadhav95.auth_service.constants.AccountsConstants;
 import com.shubhsJadhav95.auth_service.dto.ErrorResponseDto;
 import com.shubhsJadhav95.auth_service.dto.RegisterRequestDTO;
 import com.shubhsJadhav95.auth_service.dto.RegisterResponseDTO;
 import com.shubhsJadhav95.auth_service.service.IAccountService;
+import com.shubhsJadhav95.auth_service.service.impl.EmailServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -17,23 +15,24 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.CurrentSecurityContext;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
-import static org.springframework.web.servlet.function.ServerResponse.status;
+
 
 @Slf4j
-@RestController
-@RequestMapping("/auth")
+@RequestMapping("/api/auth")
 @Validated
 @RequiredArgsConstructor
+@RestController
 public class UserController {
 
     @Autowired
     private IAccountService iAccountService;
+
+    @Autowired
+    private EmailServiceImpl emailService;
 
     @Operation(
             summary = "Create Account REST API",
@@ -53,12 +52,13 @@ public class UserController {
             )
     }
     )
-    @PostMapping("/create")
+    @PostMapping("/register")
     public ResponseEntity<RegisterResponseDTO> createProfile(
             @Valid @RequestBody RegisterRequestDTO registerRequestDTO) {
 
-        RegisterResponseDTO response =
-                iAccountService.createAccount(registerRequestDTO);
+        RegisterResponseDTO response = iAccountService.createAccount(registerRequestDTO);
+        emailService.sendWelcomeEmail(response.getEmail(),response.getName());
+
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -66,6 +66,11 @@ public class UserController {
 
     }
 
+    @GetMapping("/profile")
+    public RegisterResponseDTO getProfile(@CurrentSecurityContext(expression = "authentication?.name")String email){
+
+        return iAccountService.getProfile(email);
+    }
 
 
 
