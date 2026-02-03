@@ -1,115 +1,130 @@
-import {Link, useNavigate} from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import logo from "../assets/logo.svg";
-import {useContext, useRef, useState} from "react";
+import { useState, useRef, useContext, useEffect } from "react";
 import axios from "axios";
-import {toast} from "react-toastify";
-import {AppContext} from "../context/AppContext.jsx";
-
-axios.defaults.withCredentials = true;
+import { toast } from "react-toastify";
+import { AppContext } from "../context/AppContext.jsx";
 
 const ResetPassword = () => {
   const [email, setEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [isEmailSent, setIsEmailSent] = useState(false);
-  const [isOtpSubmitted, setIsOtpSubmitted] = useState(false);
-  const inputRef = useRef([]);
+  const [isOtpStep, setIsOtpStep] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { getUserData, backendURL, isLoggedIn, userData } = useContext(AppContext);
+  const [otpTimer, setOtpTimer] = useState(300); // 5 minutes in seconds
+  const inputRef = useRef([]);
+
+  const { backendURL } = useContext(AppContext);
   const navigate = useNavigate();
 
+  // --- OTP handlers ---
   const handleChange = (e, index) => {
     const value = e.target.value.replace(/\D/, "");
     e.target.value = value;
-
-    if (value && index < 5) {
-      inputRef.current[index + 1].focus();
-    }
+    if (value && index < 5) inputRef.current[index + 1]?.focus();
   };
 
-    const handleKeyDown = (e, index) => {
-    if (e.key === "Backspace" && !e.target.value && index > 0) {
-      inputRef.current[index - 1].focus();
-    }
+  const handleKeyDown = (e, index) => {
+    if (e.key === "Backspace" && !e.target.value && index > 0)
+      inputRef.current[index - 1]?.focus();
   };
 
   const handlePaste = (e) => {
     e.preventDefault();
-
     const paste = e.clipboardData
-      .getData("text")
-      .replace(/\D/g, "")
-      .slice(0, 6)
-      .split("");
-
-    paste.forEach((digit, i) => {
-      if (inputRef.current[i]) {
-        inputRef.current[i].value = digit;
-      }
-    });
-
+        .getData("text")
+        .replace(/\D/g, "")
+        .slice(0, 6)
+        .split("");
+    paste.forEach((digit, i) => (inputRef.current[i].value = digit));
     inputRef.current[Math.min(paste.length, 5)]?.focus();
   };
 
-    const handleSendPassword = async () => {
-    const otp = inputRef.current.map((input) => input.value).join("");
+  // --- OTP Countdown Timer ---
+  useEffect(() => {
+    if (!isOtpStep) return;
 
-    if (otp.length !== 6) {
-      toast.error("Please enter the complete OTP");
-      return;
-    }
+    if (otpTimer <= 0) return; // stop at 0
 
+    const interval = setInterval(() => {
+      setOtpTimer((prev) => prev - 1);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isOtpStep, otpTimer]);
+
+  const formatTimer = () => {
+    const minutes = Math.floor(otpTimer / 60);
+    const seconds = otpTimer % 60;
+    return `${minutes.toString().padStart(2, "0")}:${seconds
+        .toString()
+        .padStart(2, "0")}`;
+  };
+
+  // --- Step 1: Send reset email ---
+  const handleSendEmail = async (e) => {
+    e.preventDefault();
+    if (!email) return toast.error("Email is required");
     setLoading(true);
-
     try {
-      const token = localStorage.getItem('token');
-      console.log('Token exists:', !!token);
-      console.log('Token value:', token?.substring(0, 20) + '...');
-      console.log('User email:', userData?.email);
-
-      // Try with email in body + auth
-      const response = await axios.post(
-        `${backendURL}/api/auth/verify-otp`,
-        {
-          otp,
-          email: userData?.email
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        }
-      );
-
-      console.log('Verify response:', response);
-      toast.success("OTP verified successfully!");
-      await getUserData();
-      navigate("/"); // ✅ success redirect only
-    } catch (error) {
-      console.log('Verify error:', error.response?.data);
-      console.log('Verify error status:', error.response?.status);
-      toast.error(
-        error.response?.data?.message || "Failed to verify OTP"
-      );
+      await axios.post(`${backendURL}/api/auth/send-reset-otp?email=${email}`);
+      toast.success("OTP sent to your email");
+      setIsEmailSent(true);
+      setIsOtpStep(true);
+      setOtpTimer(300); // reset 5 minutes
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to send OTP");
     } finally {
       setLoading(false);
     }
   };
 
+  // --- Resend OTP ---
+  const handleResendOtp = async () => {
+    setLoading(true);
+    try {
+      await axios.post(`${backendURL}/api/auth/send-reset-otp?email=${email}`);
+      toast.success("OTP resent to your email");
+      setOtpTimer(300); // reset timer
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to resend OTP");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const handleSubmit = (e) => {
+  // --- Step 2: Verify OTP & Reset Password ---
+  const handleResetPassword = async (e) => {
     e.preventDefault();
-    console.log("Email submitted:", email);
-    // call API here
-    setIsEmailSent(true);
+    const otp = inputRef.current.map((i) => i.value).join("");
+    if (otp.length !== 6) return toast.error("Enter complete OTP");
+    if (newPassword.length < 6)
+      return toast.error("Password must be at least 6 characters");
+
+    if (otpTimer <= 0) return toast.error("OTP expired! Please resend.");
+
+    setLoading(true);
+    try {
+      await axios.post(`${backendURL}/api/auth/reset-password`, {
+        otp,
+        email,
+        newPassword,
+      });
+      toast.success("Password reset successful!");
+      navigate("/login");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to reset password");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
       <div
-          className="email-verify-container d-flex align-items-center justify-content-center vh-100 position-relative"
-          style={{
-            background: "linear-gradient(90deg, #6a5af9, #8268f9)",
-          }}
+          className="d-flex align-items-center justify-content-center vh-100"
+          style={{ background: "linear-gradient(90deg, #6a5af9, #8268f9)" }}
       >
-        {/* Logo + Brand */}
+        {/* Logo */}
         <Link
             to="/"
             className="position-absolute top-0 start-0 p-4 d-flex align-items-center gap-2 text-decoration-none"
@@ -132,75 +147,95 @@ const ResetPassword = () => {
           <span className="fs-4 fw-semibold text-light">NeoCare</span>
         </Link>
 
-        {/* Reset Password Card */}
-        {!isEmailSent && (
-            <div
-                className="bg-white rounded-4 p-5 text-center shadow"
-                style={{ width: "100%", maxWidth: "400px" }}
-            >
-              <h4 className="mb-2">Reset Password</h4>
-              <p className="mb-4 text-muted">
-                Enter your registered email address
-              </p>
-
-              <form onSubmit={handleSubmit}>
-                <div className="input-group mb-4 bg-secondary bg-opacity-10 rounded-pill">
-              <span className="input-group-text bg-transparent border-0 ps-4">
-                <i className="bi bi-envelope"></i>
-              </span>
-
+        <div className="bg-white rounded-4 p-5 shadow" style={{ width: 400 }}>
+          {/* Step 1: Email input */}
+          {!isEmailSent && (
+              <>
+                <h4 className="text-center mb-2">Reset Password</h4>
+                <p className="text-center text-muted mb-4">
+                  Enter your registered email
+                </p>
+                <form onSubmit={handleSendEmail}>
                   <input
                       type="email"
-                      className="form-control bg-transparent border-0 ps-1 pe-4"
-                      placeholder="Enter your email"
-                      style={{ height: "50px" }}
+                      className="form-control mb-4"
+                      placeholder="Enter email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
                   />
-                </div>
+                  <button
+                      type="submit"
+                      className="btn btn-primary w-100 fw-semibold"
+                      disabled={loading}
+                  >
+                    {loading ? "Sending..." : "Send OTP"}
+                  </button>
+                </form>
+              </>
+          )}
 
-                <button
-                    type="submit"
-                    className="btn btn-primary w-100 py-2 fw-semibold"
-                >
-                  Send Reset Link
-                </button>
-              </form>
-            </div>
-        )}
-        {!isOtpSubmitted && isEmailSent && (
-            <div className="p-5 rounded-4 shadow bg-white" style={{ width: "400px" }}>
-              <h4 className="text-center fw-bold mb-2">Email Verify OTP</h4>
+          {/* Step 2: OTP + New Password */}
+          {isOtpStep && (
+              <>
+                <h4 className="text-center mb-2">Verify OTP & Set New Password</h4>
+                <p className="text-center text-muted mb-4">
+                  Enter the 6-digit OTP sent to your email and choose a new password
+                </p>
 
-              <p className="text-center text-muted mb-4">
-                Enter the 6-digit code sent to your email
-              </p>
+                <form onSubmit={handleResetPassword}>
+                  <div className="d-flex gap-2 mb-2">
+                    {[...Array(6)].map((_, i) => (
+                        <input
+                            key={i}
+                            ref={(el) => (inputRef.current[i] = el)}
+                            maxLength={1}
+                            className="form-control text-center fs-4"
+                            onChange={(e) => handleChange(e, i)}
+                            onKeyDown={(e) => handleKeyDown(e, i)}
+                            onPaste={handlePaste}
+                        />
+                    ))}
+                  </div>
 
-              <div className="d-flex justify-content-between gap-2 mb-4">
-                {[...Array(6)].map((_, i) => (
-                    <input
-                        key={i}
-                        ref={(el) => (inputRef.current[i] = el)}
-                        type="text"
-                        maxLength={1}
-                        className="form-control text-center fs-4 otp-input"
-                        onChange={(e) => handleChange(e, i)}
-                        onKeyDown={(e) => handleKeyDown(e, i)}
-                        onPaste={handlePaste}
-                    />
-                ))}
-              </div>
+                  <div className="mb-2 text-center text-muted">
+                    {otpTimer > 0 ? (
+                        <>OTP expires in: {formatTimer()}</>
+                    ) : (
+                        <>
+                          OTP expired!{" "}
+                          <button
+                              type="button"
+                              className="btn btn-link p-0"
+                              onClick={handleResendOtp}
+                              disabled={loading}
+                          >
+                            Resend OTP
+                          </button>
+                        </>
+                    )}
+                  </div>
 
-              <button
-                  className="btn btn-primary w-100 fw-semibold"
-                  disabled={loading}
-                  onClick={handleSendPassword}
-              >
-                {loading ? "Verifying..." : "Verify Email"}
-              </button>
-            </div>
-        )}
+                  <input
+                      type="password"
+                      className="form-control mb-4"
+                      placeholder="New password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                  />
+
+                  <button
+                      type="submit"
+                      className="btn btn-primary w-100 fw-semibold"
+                      disabled={loading || otpTimer <= 0}
+                  >
+                    {loading ? "Resetting..." : "Reset Password"}
+                  </button>
+                </form>
+              </>
+          )}
+        </div>
       </div>
   );
 };

@@ -155,8 +155,8 @@ const Login = () => {
                     {/* ✅ Forgot Password Link */}
                     {!isCreateAccount && (
                         <div className="text-end mb-3">
-                            <Link to="/forgot-password" className="text-decoration-none small">
-                                Forgot password?
+                            <Link to="/reset-password" className="text-decoration-none small">
+                                Reset password?
                             </Link>
                         </div>
                     )}
